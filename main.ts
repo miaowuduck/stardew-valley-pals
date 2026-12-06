@@ -34,7 +34,7 @@ import { OverlayPetView } from "./views/overlay-view";
 import { PetSettingTab } from "./ui/settings";
 import { SelectorModal } from "./ui/modals";
 import { generateDialogue, generatePageRantText, extractMemory, initModel } from "./ai/chat";
-import { STARDEW_SPECIES_OPTIONS, getStardewSpeciesPersona } from "./pets/stardew-species";
+import { STARDEW_SPECIES_OPTIONS, getStardewSpeciesPersona, getVillagerPersonKey } from "./pets/stardew-species";
 import { getSpeciesLabel } from "./pets/species-i18n";
 import type OpenAI from "openai";
 
@@ -252,16 +252,18 @@ export default class PetPlugin extends Plugin {
 
 	/**
 	 * Enforce villager rules on stored data:
-	 * - one instance per villager, always with their official name
+	 * - one instance per villager (outfit variants count as one person),
+	 *   always with their official name
 	 * - no stored villagers at all while schedule mode manages them
 	 */
 	private migratePets() {
-		const seenNpcTypes = new Set<string>();
+		const seenNpcPeople = new Set<string>();
 		this.instanceData.pets = this.instanceData.pets.filter((pet) => {
 			if (!isNpcSpeciesType(pet.type)) return true;
 			if (this.instanceData.npcScheduleEnabled) return false;
-			if (seenNpcTypes.has(pet.type)) return false;
-			seenNpcTypes.add(pet.type);
+			const personKey = getVillagerPersonKey(pet.type) ?? pet.type;
+			if (seenNpcPeople.has(personKey)) return false;
+			seenNpcPeople.add(personKey);
 			const def = getStardewSpeciesDefinition(pet.type);
 			if (def) pet.name = def.label;
 			return true;
@@ -750,21 +752,24 @@ export default class PetPlugin extends Plugin {
 
 	showAddPetCommand(onComplete?: () => void) {
 		const scheduleMode = this.instanceData.npcScheduleEnabled;
-		const presentNpcTypes = new Set(
+		const presentNpcPeople = new Set(
 			this.getPetList()
 				.filter((p) => isNpcSpeciesType(p.type))
-				.map((p) => p.type),
+				.map((p) => getVillagerPersonKey(p.type))
+				.filter((key): key is string => Boolean(key)),
 		);
 		const options = this.PETS.map((option) => {
 			const localized = {
 				...option,
 				label: getSpeciesLabel(option.value, option.label),
 			};
-			if (!isNpcSpeciesType(option.value)) return localized;
+			const personKey = getVillagerPersonKey(option.value);
+			if (!personKey) return localized;
 			if (scheduleMode) {
 				return { ...localized, disabled: true, disabledReason: t("notices.scheduleOnly") };
 			}
-			if (presentNpcTypes.has(option.value)) {
+			// Outfit variants (Shane / Shane_JojaMart) count as the same person.
+			if (presentNpcPeople.has(personKey)) {
 				return { ...localized, disabled: true, disabledReason: t("notices.alreadyInTown") };
 			}
 			return localized;
@@ -966,8 +971,15 @@ export default class PetPlugin extends Plugin {
 				new Notice(t("notices.villagerScheduleConflict", { name: getSpeciesLabel(type, def.label) }));
 				return;
 			}
-			if (this.instanceData.pets.some((p) => p.type === type)) {
-				new Notice(t("notices.villagerAlreadyInTown", { name: getSpeciesLabel(type, def.label) }));
+			// Outfit variants are the same villager; only one may be in town.
+			const personKey = getVillagerPersonKey(type) ?? type;
+			const alreadyPresent = this.instanceData.pets.find(
+				(p) => isNpcSpeciesType(p.type) && (getVillagerPersonKey(p.type) ?? p.type) === personKey,
+			);
+			if (alreadyPresent) {
+				new Notice(t("notices.villagerAlreadyInTown", {
+					name: getSpeciesLabel(alreadyPresent.type, alreadyPresent.name),
+				}));
 				return;
 			}
 			id = type;

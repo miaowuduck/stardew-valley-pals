@@ -115,6 +115,12 @@ export type StardewSpeciesDefinition = {
 	animations: Record<string, StardewAnimation | StardewAnimation[]>;
 	persona: StardewPersona;
 	variantOffset?: [number, number];
+	/**
+	 * Identity shared by outfit variants of the same villager, e.g. Shane and
+	 * Shane_JojaMart. Entries with the same key are the same person and must
+	 * never be in town at the same time. Defaults to the species id.
+	 */
+	personKey?: string;
 	/** Daily visiting window [startHour, endHour]; may wrap past midnight (e.g. [20, 2]). NPCs only. */
 	visitHours?: [number, number];
 };

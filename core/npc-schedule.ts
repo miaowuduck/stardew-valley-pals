@@ -34,22 +34,41 @@ function dateSeed(now: Date): string {
 /**
  * Computes which villagers are in town right now, in schedule mode.
  *
- * Every villager whose visit window covers the current hour is eligible;
- * a date-seeded shuffle picks up to `maxVisitors` of them, so the roster
- * is stable within a day and rotates daily.
+ * Every villager whose visit window covers the current hour is eligible.
+ * Outfit variants of the same person (Shane / Shane_JojaMart) are collapsed
+ * first, so only one version of a villager can appear; then a date-seeded
+ * shuffle picks up to `maxVisitors` of them, so the roster is stable within
+ * a day and rotates daily.
  */
 export function computeVisitors(now: Date, maxVisitors: number): string[] {
 	const hour = now.getHours();
 	const eligible = getNpcSpeciesList()
-		.filter((npc) => isVisitingAt(npc.visitHours, hour))
-		.map((npc) => npc.id);
+		.filter((npc) => isVisitingAt(npc.visitHours, hour));
 
-	const rand = seededRandom(dateSeed(now));
-	// Fisher–Yates shuffle with the seeded RNG
-	for (let i = eligible.length - 1; i > 0; i--) {
-		const j = Math.floor(rand() * (i + 1));
-		[eligible[i], eligible[j]] = [eligible[j], eligible[i]];
+	// personKey → eligible outfit variants of that villager
+	const variantsByPerson = new Map<string, string[]>();
+	for (const npc of eligible) {
+		const key = npc.personKey ?? npc.id;
+		const variants = variantsByPerson.get(key);
+		if (variants) variants.push(npc.id);
+		else variantsByPerson.set(key, [npc.id]);
 	}
 
-	return eligible.slice(0, Math.max(0, maxVisitors));
+	const seed = dateSeed(now);
+	const visitors: string[] = [];
+	for (const [personKey, variants] of variantsByPerson) {
+		// Seed each person separately: the chosen outfit stays stable through
+		// the day even when other villagers' visit windows change.
+		const pick = Math.floor(seededRandom(`${seed}:${personKey}`)() * variants.length);
+		visitors.push(variants[pick]);
+	}
+
+	const rand = seededRandom(seed);
+	// Fisher–Yates shuffle with the seeded RNG
+	for (let i = visitors.length - 1; i > 0; i--) {
+		const j = Math.floor(rand() * (i + 1));
+		[visitors[i], visitors[j]] = [visitors[j], visitors[i]];
+	}
+
+	return visitors.slice(0, Math.max(0, maxVisitors));
 }

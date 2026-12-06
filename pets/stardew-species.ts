@@ -514,7 +514,12 @@ const NPC_EXTRA_ANIMATIONS: Record<string, StardewSpeciesDefinition["animations"
 	}, // r5 坩埚搅拌, 回插 c1 形成平滑往返(c3 空)；r4 施法手势人工复查弃用；无阅读/坐姿行, 全部单格无需 span
 };
 
-function N(name: string, visitHours: [number, number], persona: StardewPersona): StardewSpeciesDefinition {
+function N(
+	name: string,
+	visitHours: [number, number],
+	persona: StardewPersona,
+	personKey?: string,
+): StardewSpeciesDefinition {
 	return {
 		id: `${NPC_TYPE_PREFIX}${name}`,
 		label: name,
@@ -525,6 +530,7 @@ function N(name: string, visitHours: [number, number], persona: StardewPersona):
 		moveDist: 22,
 		animations: { ...npcAnimations, ...(NPC_EXTRA_ANIMATIONS[name] ?? {}) },
 		persona,
+		personKey,
 		visitHours,
 	};
 }
@@ -688,16 +694,17 @@ const npcList: StardewSpeciesDefinition[] = [
 		temperament: "Introverted, sardonic, dreams of moving to the city",
 		rantStyle: "Low, dry, self-deprecating; talks about code, rain, and getting out of town. Example: 'Another all-nighter... at least the compiler doesn't judge me.'",
 	}),
+	// Same person in two outfits: only one of them may be in town at a time.
 	N("Shane", [9, 23], {
 		identity: "Marnie's nephew; rents a room at the ranch, raises blue chickens",
 		temperament: "Grumpy, self-loathing, slowly learning to hope",
 		rantStyle: "Blunt, weary, surprised by his own moments of softness. Example: 'Don't mind me. I'm just... trying my best, I guess.'",
-	}),
+	}, "Shane"),
 	N("Shane_JojaMart", [9, 17], {
 		identity: "Shane in his JojaMart uniform, stocking shelves for minimum wage",
 		temperament: "Bored, irritable, counting the hours till the saloon",
 		rantStyle: "Dead-eyed retail sighs and muttered complaints. Example: 'Welcome to JojaMart. ...That's the script. I don't write it.'",
-	}),
+	}, "Shane"),
 	N("Toddler", [9, 18], {
 		identity: "One of the town's littlest kids",
 		temperament: "Innocent, bouncy, newly verbal",
@@ -783,6 +790,17 @@ export function getStardewSpeciesPersona(type: string) {
 
 export function getNpcSpeciesList(): StardewSpeciesDefinition[] {
 	return npcList;
+}
+
+/**
+ * Identity shared by outfit variants of the same villager. Two types with the
+ * same key are the same person and must never be in town together, even
+ * though they are separate sprites/species. Returns undefined for non-NPCs.
+ */
+export function getVillagerPersonKey(type: string): string | undefined {
+	const definition = speciesById.get(type);
+	if (!definition || !isNpcSpeciesType(type)) return undefined;
+	return definition.personKey ?? definition.id;
 }
 
 export function getStardewSpeciesSprite(type: string): string {
